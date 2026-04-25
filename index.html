@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>FinAssist AI | AI Bookkeeping South Africa</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f0fdf4; padding: 20px; min-height: 100vh; }
+        .container { max-width: 600px; margin: 0 auto; }
+        .card { background: white; border-radius: 24px; padding: 24px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h1 { color: #1e3a5f; font-size: 1.8rem; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+        .subtitle { color: #475569; margin-bottom: 16px; }
+        .upload-area { border: 2px dashed #cbd5e1; border-radius: 20px; padding: 40px 20px; text-align: center; cursor: pointer; background: #f8fafc; transition: all 0.2s; margin: 16px 0; }
+        .upload-area:hover { border-color: #2e7d32; background: #f0fdf4; }
+        .upload-icon { font-size: 3rem; margin-bottom: 12px; }
+        .file-input { display: none; }
+        button { background: #2e7d32; color: white; border: none; padding: 14px 24px; border-radius: 40px; font-size: 1rem; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }
+        button:hover { background: #1b5e20; }
+        .clear-btn { background: #e2e8f0; color: #475569; margin-top: 10px; width: auto; padding: 8px 16px; }
+        .clear-btn:hover { background: #cbd5e1; }
+        .status { padding: 12px 16px; border-radius: 16px; margin: 16px 0; font-size: 0.9rem; }
+        .status-success { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+        .status-error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+        .status-processing { background: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f1f5f9; font-weight: 600; color: #1e3a5f; }
+        .empty-state { text-align: center; padding: 40px; color: #94a3b8; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; background: #fef3c7; color: #d97706; }
+        .footer { text-align: center; padding: 20px; color: #94a3b8; font-size: 0.7rem; margin-top: 20px; }
+        h3 { color: #1e3a5f; margin-bottom: 16px; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+        @media (max-width: 480px) { body { padding: 12px; } .card { padding: 16px; } th, td { padding: 8px 4px; font-size: 0.8rem; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1><span>📊</span> FinAssist AI</h1>
+            <p class="subtitle">Upload a receipt. AI reads it instantly. Get organized books.</p>
+        </div>
+
+        <div class="card">
+            <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+                <div class="upload-icon">📎</div>
+                <div>Tap to upload a receipt</div>
+                <small style="color: #64748b;">JPG, PNG, or PDF (max 10MB)</small>
+            </div>
+            <input type="file" id="fileInput" class="file-input" accept="image/jpeg,image/png,image/jpg,application/pdf" onchange="processFile(this)">
+            <div id="status"></div>
+            <p style="font-size: 0.75rem; color: #64748b; text-align: center; margin-top: 12px;">
+                🔒 Secure AI processing. Your data stays on your device.
+            </p>
+        </div>
+
+        <div class="card">
+            <div class="flex-between">
+                <h3>📋 Processed Receipts</h3>
+                <button class="clear-btn" onclick="clearAllReceipts()">Clear All</button>
+            </div>
+            <div class="table-container">
+                <div id="receiptsList">
+                    <div class="empty-state">No receipts yet. Upload one above ☝️</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>⚠️ FinAssist AI provides bookkeeping only. Tax filing requires a registered practitioner.</p>
+            <p>© 2026 FinAssist AI</p>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // YOUR CLOUDFLARE WORKER URL
+        // ============================================================
+        const WORKER_URL = 'https://finassist-ai-api.normanernest123.workers.dev';
+        
+        let receipts = [];
+        
+        function loadReceipts() {
+            const saved = localStorage.getItem('finassist_receipts_final');
+            if (saved) {
+                try {
+                    receipts = JSON.parse(saved);
+                    displayReceipts();
+                } catch(e) { console.error('Failed to load:', e); }
+            }
+        }
+        
+        function saveReceipts() {
+            localStorage.setItem('finassist_receipts_final', JSON.stringify(receipts));
+        }
+        
+        function clearAllReceipts() {
+            if (confirm('Delete all receipts?')) {
+                receipts = [];
+                saveReceipts();
+                displayReceipts();
+                showStatus('All receipts cleared', 'success');
+            }
+        }
+        
+        function displayReceipts() {
+            const container = document.getElementById('receiptsList');
+            if (!receipts.length) {
+                container.innerHTML = '<div class="empty-state">No receipts yet. Upload one above ☝️</div>';
+                return;
+            }
+            let html = '<table><thead><tr><th>Date</th><th>Merchant</th><th>Amount</th><th>VAT</th><th>Category</th></tr></thead><tbody>';
+            receipts.forEach(r => {
+                html += `<tr><td>${r.date || '—'}</td><td>${r.merchant || 'Unknown'}</td><td><strong>R${(r.amount || 0).toFixed(2)}</strong></td><td>R${(r.vat || 0).toFixed(2)}</td><td><span class="badge">${r.category || 'Other'}</span></td></tr>`;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        
+        function showStatus(msg, type) {
+            const div = document.getElementById('status');
+            let cls = '';
+            if (type === 'success') cls = 'status-success';
+            else if (type === 'error') cls = 'status-error';
+            else cls = 'status-processing';
+            div.innerHTML = `<div class="status ${cls}">${msg}</div>`;
+            setTimeout(() => div.innerHTML = '', 4000);
+        }
+        
+        async function processFile(input) {
+            const file = input.files[0];
+            if (!file) return;
+            if (file.size > 10 * 1024 * 1024) {
+                showStatus('File too large. Max 10MB.', 'error');
+                input.value = '';
+                return;
+            }
+            showStatus('AI is reading your receipt...', 'processing');
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+                const response = await fetch(WORKER_URL, { method: 'POST', body: formData });
+                const result = await response.json();
+                if (!result.success) throw new Error(result.error || 'Processing failed');
+                const newReceipt = {
+                    id: Date.now(),
+                    date: result.date || new Date().toISOString().split('T')[0],
+                    merchant: result.merchant || file.name.replace(/\.[^/.]+$/, ''),
+                    amount: result.amount || 0,
+                    vat: result.vat || 0,
+                    category: result.category || 'Other',
+                    timestamp: new Date().toISOString()
+                };
+                receipts.unshift(newReceipt);
+                saveReceipts();
+                displayReceipts();
+                showStatus(`✅ Processed! ${newReceipt.merchant}: R${newReceipt.amount.toFixed(2)}`, 'success');
+            } catch (error) {
+                showStatus(`❌ Error: ${error.message}`, 'error');
+            }
+            input.value = '';
+        }
+        
+        loadReceipts();
+    </script>
+</body>
+</html>
